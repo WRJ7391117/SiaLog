@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [{
+      "hooks": [{
+        "type": "command",
+        "command": "/usr/bin/python3 -B \"${PLUGIN_ROOT}/scripts/voice.py\" hook"
+      }]
+    }],
+    "Stop": [{
+      "hooks": [{
+        "type": "command",
+        "command": "/usr/bin/python3 -B \"${PLUGIN_ROOT}/scripts/voice.py\" hook"
+      }]
+    }]
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "sialog-local",
+  "interface": { "displayName": "SiaLog · 侧聊" },
+  "plugins": [{
+    "name": "sialog",
+    "source": { "source": "local", "path": "./plugins/sialog" },
+    "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+    "category": "Productivity"
+  }]
+}

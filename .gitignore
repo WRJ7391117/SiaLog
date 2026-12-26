@@ -1,0 +1,16 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+.env
+.env.*
+.venv/
+dist/
+data/
+pages/
+*.sqlite*
+*.db
+*.log
+*.lock
+*.scpt
+*.aiff
+*.wav

@@ -1,0 +1,4 @@
+interface:
+  display_name: "SiaLog · 侧聊"
+  short_description: "在当前对话右侧逐轮记录沟通内容，按需适配 Mac 语音播报"
+  default_prompt: "$sialog:sialog 开启沟通模式"

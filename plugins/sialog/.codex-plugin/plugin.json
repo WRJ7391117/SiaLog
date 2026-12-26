@@ -1,0 +1,13 @@
+{
+  "name": "sialog",
+  "version": "1.0.0",
+  "description": "用 SiaLog 在当前对话右侧逐轮记录沟通，可选用独立的本地记录和 macOS 中文语音。",
+  "skills": "./skills/",
+  "hooks": "./hooks/hooks.json",
+  "interface": {
+    "displayName": "SiaLog · 侧聊",
+    "shortDescription": "逐轮维护侧边沟通页，按需开启 Mac 本地记录和中文播报",
+    "defaultPrompt": ["开启沟通模式", "关闭沟通模式"],
+    "category": "Productivity"
+  }
+}
