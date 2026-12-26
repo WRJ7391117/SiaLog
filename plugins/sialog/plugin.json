@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "sialog",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "用 SiaLog 在当前对话右侧逐轮记录沟通，可选用独立的本地记录和 macOS 中文语音。",
   "extensions": {
     "com.openai": {
@@ -9,7 +9,7 @@
       "interface": {
         "displayName": "SiaLog · 侧聊",
         "shortDescription": "逐轮维护侧边沟通页，按需开启 Mac 本地记录和中文播报",
-        "defaultPrompt": ["开启沟通模式", "关闭沟通模式"],
+        "defaultPrompt": ["启动对话模式", "关闭对话模式", "开启沟通模式"],
         "category": "Productivity"
       }
     }

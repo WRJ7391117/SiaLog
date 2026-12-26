@@ -15,7 +15,7 @@ import speech
 ENTRY = Path(__file__).resolve()
 DEFAULT_ROOT = Path.home() / "Library/Application Support/SiaLog"
 COMMANDS = {"开启沟通播报": "voice", "只记录沟通": "quiet", "关闭沟通播报": "off"}
-PAGE_COMMANDS = {"开启沟通模式", "关闭沟通模式"}
+PAGE_COMMANDS = {"开启沟通模式", "关闭沟通模式", "启动对话模式", "关闭对话模式", "结束对话模式"}
 
 
 def identifier(value):
@@ -111,7 +111,7 @@ def hook(root, payload):
                 command = command[len(prefix):].strip()
                 break
         # Page controls must never opt a session into local storage.
-        if command in PAGE_COMMANDS:
+        if command.rstrip("。.!！").strip() in PAGE_COMMANDS:
             execute(root, name, "off", source="hook", event=event)
             return
         mode = COMMANDS.get(command)

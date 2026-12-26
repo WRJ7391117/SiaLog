@@ -16,7 +16,7 @@ FILES = [
     PLUGIN + "/scripts/records.py", PLUGIN + "/scripts/speech.py",
     PLUGIN + "/scripts/voice.py", SKILL + "/SKILL.md", SKILL + "/LICENSE",
     SKILL + "/agents/openai.yaml", SKILL + "/voice.md",
-    SKILL + "/scripts/control.zsh", SKILL + "/scripts/listener.js",
+    SKILL + "/scripts/control.zsh", SKILL + "/scripts/control.py", SKILL + "/scripts/listener.js",
 ]
 
 

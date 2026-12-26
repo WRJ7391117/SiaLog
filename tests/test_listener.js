@@ -1,6 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict');
-const {Listener, Session, locate, readRegion} = require('../plugins/sialog/skills/sialog/scripts/listener.js');
+const {Listener, Session, locate, locatePage, readRegion} = require('../plugins/sialog/skills/sialog/scripts/listener.js');
 const base = '你：甲\n我：乙';
 function check(name, test) {
     try { test(); console.log('PASS', name); }
@@ -26,8 +26,53 @@ function node(role, ...children) {
 }
 const ax = {
     role:n=>n.role, parent:n=>n.parent, value:n=>n.value,
-    children:n=>n.children
+    children:n=>n.children, frame:n=>n.box, hidden:n=>!!n.hidden
 };
+function pageFixture(title='沟通记录',value=base) {
+    const field=node('AXTextField',title), body=node('AXTextArea',value);
+    const pane=node('AXGroup',node('AXGroup',node('AXPopUpButton'),node('AXGroup',field)),
+        body,node('AXGroup'));
+    const left=node('AXGroup',node('AXTextArea',base)), overlay=node('AXGroup');
+    const win=node('AXWindow',node('AXWebArea',node('AXGroup',left,pane,overlay,node('AXButton'))));
+    const fill=(n,b)=>{n.box=b; n.children.forEach(c=>fill(c,b));};
+    fill(win,{x:100,y:50,w:1200,h:700});
+    fill(left,{x:100,y:100,w:700,h:650});
+    fill(pane,{x:800,y:100,w:500,h:650});
+    body.box={x:840,y:180,w:420,h:200};
+    return {field,body,pane,left,overlay,win};
+}
+check('full-window-overlay-misses-but-right-editor-binds-and-streams',()=>{
+    const p=pageFixture();
+    assert.equal(locate(p.overlay,ax).status,'mixed-controls');
+    const found=locatePage(p.win,{...ax,value:n=>{
+        assert.ok(n===p.field||n===p.body); return n.value;
+    }},{x:900,y:210});
+    assert.equal(found.node,p.body); assert.equal(found.title,p.field);
+    const {tick,spoken}=setup(found.value);
+    tick(found.value,3000);
+    for(const [i,text] of ['\n你：测试','\n我：一','\n我：二'].entries()){
+        p.body.value+=text;
+        for(const t of [4000,7200,7800]) tick(readRegion(found.node,ax),t+4000*i);
+    }
+    assert.deepEqual(spoken,['一','二']);
+});
+check('only-a-single-visible-named-editor-may-auto-bind',()=>{
+    const p=pageFixture('SiaLog · 侧聊｜任务','我：已有');
+    assert.equal(locatePage(p.win,ax).node,p.body);
+    assert.equal(locatePage(p.win,ax,null,'沟通记录').node,undefined);
+    assert.equal(locatePage(p.win,ax,{x:200,y:200}).node,undefined);
+    p.body.hidden=true;
+    assert.equal(locatePage(p.win,ax).node,undefined);
+    p.body.hidden=false; p.field.value='其他文档';
+    assert.equal(locatePage(p.win,ax).node,undefined);
+    p.field.value='沟通记录'; p.body.value='';
+    assert.equal(locatePage(p.win,ax).node,undefined);
+    assert.equal(locatePage(p.win,ax,null,'沟通记录',true).node,p.body);
+    assert.equal(locatePage(p.win,ax,null,'沟通记录',false).node,undefined);
+    p.body.value=base;
+    p.pane.parent.children.push(pageFixture().pane);
+    assert.equal(locatePage(p.win,ax).status,'ambiguous-page');
+});
 check('baseline-and-startup-loading', () => {
     const {tick,spoken,watcher} = setup();
     tick(base + '\n我：丙', 2200); tick(base + '\n我：丙', 5199);
@@ -43,6 +88,15 @@ check('debounced-append-only-once', () => {
     tick(v,4300); tick(v,7299); assert.equal(spoken.length,0);
     tick(v,7300); tick(v,9000); tick(v,16000);
     assert.deepEqual(spoken,['丙丁']);
+});
+check('editor-adds-and-removes-a-trailing-empty-block',()=>{
+    const {tick,spoken,watcher}=setup(base+'\n');
+    tick(base+'\n',3500); tick(base,4000); tick(base,7200);
+    const next=base+'\n我：新增';
+    tick(next+'\n\n',8000); tick(next+'\n\n',11200);
+    tick(next+'\n',12000); tick(next+'\n',15200);
+    assert.equal(watcher.closed,false);
+    assert.deepEqual(spoken,['新增']);
 });
 check('continuation-mixed-speakers-and-repeated-content', () => {
     const {tick,spoken} = setup();
@@ -147,4 +201,68 @@ check('long-hold-binds-once-even-while-listening', () => {
     const e=environment(); e.step(0,true); e.step(750,true); e.step(3900,true);
     e.old.value+='\n我：长按期间'; e.step(4200,true); e.step(7400,true); e.step(8400,false);
     assert.deepEqual(e.spoken,['长按期间']);
+});
+check('startup-pins-once-and-switch-cancels-synthesis-and-queue',()=>{
+    let value=base,bindings=0,cancelled=0,started=0;
+    const session=new Session(title=>{
+        bindings++;
+        assert.equal(title,'沟通记录');
+        return {role:'AXTextArea',value,read:()=>value};
+    },()=>({busy(){return !!started;},start(){started++;return true;},stop(){cancelled++;}}));
+    session.step(0,false,'沟通记录');session.step(3100,false);
+    value+='\n我：甲\n我：乙';session.step(3200,false);session.step(6400,false);
+    value='你：另页\n我：不读';session.step(6600,false);session.step(11000,false);
+    assert.deepEqual([bindings,started,cancelled],[1,1,1]);
+    assert.equal(session.reader,null);
+});
+check('post-start-audio-failure-stops-even-with-empty-queue',()=>{
+    let value=base,stopped=false;
+    const session=new Session(()=>({role:'AXTextArea',value,read:()=>value}),()=>({
+        start(){this.status='synthesizing';return true;},
+        busy(){if (this.status) throw Object.assign(new Error(),{status:'empty-audio'});return false;},
+        stop(){stopped=true;}
+    }));
+    session.step(0,false,true);session.step(3100,false); value+='\n我：一';
+    session.step(3400,false);session.step(6600,false);session.step(6900,false);
+    assert.equal(stopped,true);assert.equal(session.status,'rebind-empty-audio');
+});
+check('dictated-start-preserves-pending-reply-and-scopes-close',()=>{
+    let value='', selected=0, stopped=0;
+    const spoken=[];
+    const session=new Session(request=>{
+        selected++;
+        assert.equal(request.title,'沟通记录');
+        return {role:'AXTextArea',value,read:()=>value};
+    },()=>({busy:()=>false,start(line){spoken.push(line);return true;},stop(){stopped++;}}));
+    const a={op:'dialogue',owner:'A',title:'沟通记录',empty:true};
+    session.command(a,0);
+    session.step(3100,false);
+    value='你：准备\n我：开始';session.step(3200,false);
+    session.command(a,3400);
+    session.command({...a,owner:'B'},3600);
+    session.command({op:'end',owner:'B'},3800);
+    session.step(6300,false);
+    assert.deepEqual(spoken,['开始']);
+    assert.equal(selected,1);
+    session.command({op:'end',owner:'A'},6600);
+    assert.equal(stopped,1);assert.equal(session.reader,null);
+    assert.equal(session.owner,null);
+    assert.equal(session.status,'awaiting-page');
+    session.command({...a,owner:'B'},7100);
+    session.step(11000,false);
+    assert.equal(selected,2);
+    assert.deepEqual(spoken,['开始']);
+});
+check('spoken-rebind-after-switch-skips-history',()=>{
+    const e=environment();
+    const cmd={op:'dialogue',owner:'A',title:'沟通记录'};
+    e.session.command(cmd,0);e.step(3200);
+    e.old.error='ax-invalid-element';e.step(3400);
+    e.pointToNext();e.session.command(cmd,3800);e.step(7100);
+    e.next.value+='\n我：继续';e.step(7300);e.step(10400);
+    assert.deepEqual(e.spoken,['继续']);
+    e.bind(11000);
+    assert.equal(e.session.owner,null);
+    e.session.command({op:'end',owner:'A'},16000);
+    assert.equal(e.session.status,'listening');
 });

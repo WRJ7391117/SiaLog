@@ -164,6 +164,49 @@ class VoiceTests(unittest.TestCase):
             self.assertNotIn("不应落盘", Path(status["page"]).read_text())
         self.assertEqual(self.audio(), [])
 
+    def test_two_sessions_same_turn_reopen_and_no_cross_write(self):
+        prompt, stop = "UserPromptSubmit", "Stop"
+        for name in ("A", "B"):
+            self.hook(prompt, name, "on", prompt="只记录沟通")
+            self.hook(prompt, name, "1", prompt=name + "提问")
+        for name in ("B", "A", "A"):
+            self.hook(stop, name, "1", last_assistant_message=name + "答复")
+        first = Path(self.info("A")["page"])
+        other = Path(self.info("B")["page"])
+        self.assertNotEqual(first, other)
+        self.hook(prompt, "A", "off", prompt="关闭沟通模式")
+        self.hook(prompt, "A", "gap", prompt="跳过此句")
+        self.hook(prompt, "B", "2", prompt="继续提问")
+        self.hook(stop, "B", "2", last_assistant_message="继续答复")
+        before = other.read_bytes()
+        self.hook(prompt, "A", "again", prompt="只记录沟通")
+        self.hook(prompt, "A", "2", prompt="恢复提问")
+        self.hook(stop, "A", "2", last_assistant_message="恢复答复")
+        self.assertEqual(Path(self.info("A")["page"]), first)
+        self.assertEqual(other.read_bytes(), before)
+        self.assertEqual([self.info(n)["records"] for n in ("A", "B")], [4, 4])
+        a, b = first.read_text(), other.read_text()
+        self.assertEqual(a.count("A答复"), 1)
+        self.assertIn("恢复答复", a)
+        self.assertIn("B答复", b)
+        self.assertIn("继续答复", b)
+        for token in ("跳过此句", "B答复", "继续答复"):
+            self.assertNotIn(token, a)
+        for token in ("A答复", "恢复答复"):
+            self.assertNotIn(token, b)
+        self.assertEqual(self.audio(), [])
+
+    def test_dictation_commands_require_the_whole_message(self):
+        for task, command in enumerate(("启动对话模式。", "$sialog 启动对话模式！",
+                                         "关闭对话模式。", "结束对话模式")):
+            name = str(task)
+            self.hook("UserPromptSubmit", name, "on", prompt="只记录沟通")
+            self.hook("UserPromptSubmit", name, "ask", prompt="演示文档中写着「启动对话模式」。")
+            self.assertEqual(self.info(name)["mode"], "quiet")
+            self.hook("UserPromptSubmit", name, "stop", prompt=command)
+            state = self.info(name)
+            self.assertEqual((state["mode"], state["records"]), ("off", 1))
+
     def test_tasks_pages_open_offline_and_rebuild(self):
         task = "../任务<&>"  # Identifiers aren't file paths.
         self.run_cli("start", task, "--quiet")

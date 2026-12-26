@@ -1,37 +1,14 @@
-# Run with /bin/zsh control.zsh status|stop. Controls only this recovery copy.
+# Run with /bin/zsh control.zsh dialogue PAGE_ID TITLE [empty] | end PAGE_ID | status [PAGE_ID] | start [title] | stop.
 emulate -L zsh
 base=$(/usr/bin/getconf DARWIN_USER_TEMP_DIR) || exit 1
 runtime=${base%/}/skydive-page-voice-recovery-v1
 case "${1:-status}" in
-    status)
-        python3 - "$runtime" <<'PYSTATUS'
-import fcntl
-import json
-import re
-import sys
-from pathlib import Path
-
-folder = Path(sys.argv[1])
-status, role, length = "unavailable", "unknown", 0
-try:
-    with (folder / "instance.lock").open("rb") as descriptor:
-        try:
-            fcntl.flock(descriptor, fcntl.LOCK_SH | fcntl.LOCK_NB)
-            lock = "lock-free"
-            fcntl.flock(descriptor, fcntl.LOCK_UN)
-        except BlockingIOError:
-            lock = "lock-held"
-    data = json.loads((folder / "status.json").read_text())
-    if re.fullmatch(r"[a-z-]{1,80}", data.get("status", "")):
-        status = data["status"]
-    if re.fullmatch(r"AX[A-Za-z]{1,48}|unknown", data.get("role", "")):
-        role = data["role"]
-    if isinstance(data.get("length"), int):
-        length = data["length"]
-except (OSError, ValueError, TypeError, AttributeError):
-    lock = "unavailable"
-print(json.dumps(dict(status=lock + "/" + status, role=role, length=length)))
-PYSTATUS
+    start)
+        # Foreground only. The listener takes the same lock as Script Editor.
+        exec /usr/bin/osascript -l JavaScript "${0:A:h}/listener.js" current "${2:-}"
+        ;;
+    status|dialogue|end)
+        exec /usr/bin/python3 -B "${0:A:h}/control.py" "$runtime" "$@"
         ;;
     stop)
         if [[ -d "$runtime" ]]; then
